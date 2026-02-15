@@ -425,6 +425,35 @@ most single-user workstations.
 
 ---
 
+## Local Deployment Applicability
+
+The following analysis identifies which issues apply to **local deployment**, where the FastAPI
+API is accessed exclusively via in-process `httpx.ASGITransport` (no network socket), the MCP
+server uses `stdio` transport by default, and SQLite is the database backend.
+
+### Applicable to Local Deployment
+
+| Priority | # | Issue | Rationale |
+|----------|---|-------|-----------|
+| **Fix now** | 2 | SQLite SQL injection (`types`) | SQLite is the local database; `types` parameter is interpolated into SQL via f-string. Exploitable via prompt injection or compromised MCP client. |
+| **Fix now** | 8 | `curl \| sudo bash` (rclone) | Executes entirely on the local machine as root with no integrity verification. Compromised source or MITM delivers arbitrary code. |
+| **Fix soon** | 3 | SQLite SQL injection (`search_item_types`) | Enum constrains values today, but the f-string interpolation pattern is fragile. Parameterize for defense-in-depth. |
+| **Fix soon** | 10 | Config file permissions | Config file (may contain `cloud_api_key`) written with default umask (`0o644`). Other users on shared systems can read it. |
+| **Long-term** | 11 | Plaintext credentials on disk | Only relevant if cloud mode was ever configured. OS keychain would be a stronger alternative. |
+
+### Not Applicable to Local Deployment
+
+| # | Issue | Reason |
+|---|-------|--------|
+| 1 | Postgres SQL injection (`types`) | Local mode uses SQLite, not Postgres |
+| 4 | Postgres JSON path interpolation | Postgres-only code path |
+| 5 | DB credentials logged in plaintext | Postgres-only; SQLite has no credentials |
+| 6 | Exception details in API responses | API is in-process only (ASGI transport); no external client can observe responses |
+| 7 | File paths in error responses | Same as #6; user already knows their own file paths |
+| 9 | No rate limiting | API is only accessible in-process; no external network exposure |
+
+---
+
 ## Items Reviewed and Found Secure
 
 The following areas were reviewed and found to have adequate security controls:
